@@ -2,6 +2,13 @@
 
 Release notes for SequenceStarter, newest first. The same list is in the app under **✨ What's new**.
 
+## 2026.11.28 — Ideas use your All group
+
+_2026-11-28_
+
+- **New:** If your layout has a group holding the whole show (All, Everything, or any name), Suggest a plan and Another idea now use it: in loud parts a chase or shockwave sweeps across the whole yard on every bar, and the Sweep in change between parts runs through the whole house as one picture.
+- **Better:** Suggested by Statik on Discord. Thank you!
+
 ## 2026.11.20 — Add lights box shows in full
 
 _2026-11-20_

@@ -228,6 +228,29 @@ const Ideas = (() => {
         return byClass;
     }
 
+    // A group holding (nearly) the whole show, whatever it is called ("All",
+    // "Everything", "Whole House"): ideas use it for hits and sweeps that should
+    // travel across the yard as one picture. At least 80% of the lights in use,
+    // three or more kinds of prop, nothing left out by the user, no moving heads.
+    function wholeHouse(show, excluded = new Set()) {
+        const used = [...show.models.values()].filter(m => inUse(m) && !m.mh && !excluded.has(m.name) && !['face', 'skip'].includes(classify(show, m.name)));
+        const total = used.reduce((a, m) => a + m.nodes.length, 0);
+        if (!total) return null;
+        let best = null, bestScore = 0;
+        for (const g of show.groups.keys()) {
+            if (/no|only|old|override/i.test(g)) continue;
+            const ms = modelsOf(show, [g]);
+            if ([...ms].some(n => excluded.has(n) || (show.models.get(n) && show.models.get(n).mh))) continue;
+            const mine = used.filter(m => ms.has(m.name));
+            const covered = mine.reduce((a, m) => a + m.nodes.length, 0);
+            if (covered < total * 0.8) continue;
+            if (new Set(mine.map(m => classify(show, m.name))).size < 3) continue;
+            const score = covered / total + (/^(all|all props|everything|whole house)$/i.test(g) ? 0.1 : /^all|everything|whole/i.test(g) ? 0.05 : 0);
+            if (score > bestScore) { best = g; bestScore = score; }
+        }
+        return best;
+    }
+
     // ---------- one row ----------
 
     function optionsFor(effect, rng, ctx) {
@@ -833,6 +856,15 @@ const Ideas = (() => {
                 const trigger = energy > 0.85 && hasKick ? 'kick' : energy > 0.7 ? 'beats' : 'downbeats';
                 const cols = cp.house.slice();
                 const row = { id: Sequencer.newId(), trigger, targets: [...new Set(lit.flatMap(r => r.of ? [r.of] : r.targets))], effect: 'pulse', options: {}, colors: cols, scheme: schemeTag(cols, ctx.scheme), level: 70 };
+                // with a whole-house group, the hit often travels across the yard
+                // instead: a ring from the middle or a chase, on every bar
+                const house = wholeHouse(show, excluded);
+                const hr = rngFrom(seed ^ 0x5be0cd19);
+                if (house && (!pool || !pool.length || pool.includes(house)) && energy >= 0.6 && hr() < 0.5) {
+                    const sweep = hr() < 0.5 && ['megatree', 'matrix', 'spinner', 'snowflake', 'star', 'arch'].some(c => okFor('hits', c, 'shockwave', ctx.fx)) ? 'shockwave' : 'chase';
+                    Object.assign(row, { trigger: 'downbeats', targets: [house], effect: sweep, perModel: false, level: 80,
+                        options: sweep === 'shockwave' ? { width: 25 } : { direction: pick(hr, ['Left-Right', 'Right-Left', 'From Middle', 'To Middle']), chases: 1, rotations: 1, size: 30 } });
+                }
                 if (cp.bar && cols.length > 1) row.colourBy = 'bar';
                 rows.push(row);
             }
@@ -900,6 +932,7 @@ const Ideas = (() => {
         return {
             big: ['roof', 'megatree', 'arch'].filter(c => cands.has(c)).map(c => cands.get(c).targets[0]),
             bursty: ['megatree', 'matrix', 'snowflake', 'star', 'cross'].filter(c => cands.has(c)).map(c => cands.get(c).targets[0]).slice(0, 3),
+            house: wholeHouse(show, excluded),
         };
     }
 
@@ -947,8 +980,10 @@ const Ideas = (() => {
                 if (sa && props.big.length) add(ca, { trigger: 'leadin', targets: props.big, effect: 'on', options: { start: 10, end: 100 }, colors: [colour] });
                 break;
             case 'sweep':
-                // a chase runs across the house in the last bar
-                if (sa && props.big.length) add(ca, { trigger: 'lastbar', targets: props.big, effect: 'chase', options: { direction: pick(rng, ['Left-Right', 'Right-Left', 'From Middle']), chases: 1, rotations: 1, size: 40 }, colors: [colour] });
+                // a chase runs across the house in the last bar: through the whole-house
+                // group as one picture if there is one, else along each big prop
+                if (sa && props.house) add(ca, { trigger: 'lastbar', targets: [props.house], effect: 'chase', perModel: false, options: { direction: pick(rng, ['Left-Right', 'Right-Left', 'From Middle']), chases: 1, rotations: 1, size: 40 }, colors: [colour] });
+                else if (sa && props.big.length) add(ca, { trigger: 'lastbar', targets: props.big, effect: 'chase', options: { direction: pick(rng, ['Left-Right', 'Right-Left', 'From Middle']), chases: 1, rotations: 1, size: 40 }, colors: [colour] });
                 break;
             case 'burst':
                 // a shockwave from the centre props as the part starts
@@ -1048,7 +1083,7 @@ const Ideas = (() => {
                 else if (p === biggest && p.jump >= 0.3) move = 'build';
                 else {
                     const opts = p.jump >= 0.35 ? ['ramp', 'sweep', 'burst', 'circlein'] : p.jump >= 0.2 ? ['ramp', 'sweep', 'burst', 'colourhit', 'wipe', 'circlein'] : ['crossfade', 'colourhit', 'sweep', 'ramp', 'wipe'];
-                    const fresh = opts.filter(o => o !== prev && (o !== 'burst' || props.bursty.length) && ((o !== 'ramp' && o !== 'sweep') || props.big.length));
+                    const fresh = opts.filter(o => o !== prev && (o !== 'burst' || props.bursty.length) && (o !== 'ramp' || props.big.length) && (o !== 'sweep' || props.big.length || props.house));
                     move = pick(trng, fresh.length ? fresh : opts);
                 }
                 prev = move;
@@ -1082,5 +1117,5 @@ const Ideas = (() => {
     // the kinds of prop the last ideas left out (nothing switched on for them), then forgets them
     const takeSkipped = () => { const s = [...skipped]; skipped = new Set(); return s; };
 
-    return { takeSkipped, rowIdea, movingHeadIdea, TRANSITIONS, applyTransition, transitionProps, guessClass, CLASS_LABELS, sectionIdea, partIdea, planIdea, partEnergies, phrases, classify, candidates, mixEntries, FEELS, INTENSITIES, LEVELS };
+    return { takeSkipped, rowIdea, movingHeadIdea, TRANSITIONS, applyTransition, transitionProps, wholeHouse, guessClass, CLASS_LABELS, sectionIdea, partIdea, planIdea, partEnergies, phrases, classify, candidates, mixEntries, FEELS, INTENSITIES, LEVELS };
 })();

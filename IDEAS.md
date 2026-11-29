@@ -390,6 +390,14 @@ show); 7 the test hooks stay on purpose (harmless, used for testing); 8 not need
 
 ## Done
 
+- **2026-11-28:** *Ideas use a whole-house group* (Statik, Discord: "an All group ... populate effects to the
+  all group"). `Ideas.wholeHouse`: the group covering >= 80% of the lights in use, 3+ prop kinds, no moving
+  heads, nothing left out; an exact name All / Everything / Whole House wins a tie. In parts at loudness >= 0.6,
+  half the time the whole-house hit becomes a Chase or Shockwave on that group, Per Preview, on each bar's first
+  beat, so it travels across the yard; the *Sweep in* transition chases through it as one picture (and is offered
+  with no big props). Picking any group by hand already worked. On his show: "All" chosen, export writes
+  Shockwave / SingleStrand with Per Preview; not yet rendered in xLights.
+
 - **2026-10-10:** *Profiles from the user's own sequences* (requested 2026-10-10). Effects for props tab:
   choose a folder of `.xsq` (File System Access, `webkitdirectory` fallback; backups and this app's own exports
   skipped), `js/profile.js` reads each with regexes (EffectDB, palettes, model / submodel / strand layers), maps
