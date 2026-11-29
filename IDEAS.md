@@ -400,6 +400,17 @@ show); 7 the test hooks stay on purpose (harmless, used for testing); 8 not need
   Model the same way. Noticed then: the preview's Bars is offset from xLights' (bands land shifted on every style),
   a separate bug.
 
+- **2026-11-29:** *Statik's two bugs* (Discord). (1) Layouts with "No Controller" on most props (made before the
+  controllers are set up) had every prop treated as parked, so Suggest, Prop types and Effects for props saw only
+  groups ("only 2 types"). Now `Ideas.inUse(m, show)` parks No Controller props only when at most half the
+  props have no controller; used by ideas, the Prop types table, matrix words and the Effects for props page.
+  (2) Washes / solids switched off in Effects for props still appeared: hard-coded rows ignored the switches
+  (floods' whole-song wash, the dim wash under matrix words, the singing-prop background, Solid color ramps in the
+  Ramp / Build transitions, Flash and fade house hits and landing flashes). All now check the switch for that
+  prop (own column or kind), via `okOn`. Test: his layout with every Controller set to No Controller found 14
+  kinds (before: groups only); with wash + solid off for every kind, 0 of 1,413 rows over 6 plans used them;
+  defaults unchanged (same counts as before).
+
 - **2026-11-28:** *Ideas use a whole-house group* (Statik, Discord: "an All group ... populate effects to the
   all group"). `Ideas.wholeHouse`: the group covering >= 80% of the lights in use, 3+ prop kinds, no moving
   heads, nothing left out; an exact name All / Everything / Whole House wins a tie. In parts at loudness >= 0.6,

@@ -2,6 +2,14 @@
 
 Release notes for SequenceStarter, newest first. The same list is in the app under **✨ What's new**.
 
+## 2026.11.29.2 — All your props found, and switched-off effects stay off
+
+_2026-11-29_
+
+- **Fixed:** Layouts where most props have no controller set yet ("No Controller") were treated as if every prop was parked, so ideas, Prop types and Effects for props saw only your groups. Every prop is used now; No Controller only means parked when most of your props are on a controller.
+- **Fixed:** Effects switched off in Effects for props, like Color wash, Solid color or Flash and fade, could still turn up: on floods, under words on the matrix, behind singing faces, and in the changes between parts. Ideas now leave them out everywhere.
+- **Better:** Reported by Statik on Discord. Thank you!
+
 ## 2026.11.29 — Pick the render style on group rows
 
 _2026-11-29_

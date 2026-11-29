@@ -15,7 +15,7 @@
         if (!sh) return null;
         const kinds = new Set(Ideas.candidates(sh).keys());
         // props whose kind can't be told from their name are "Other"
-        for (const m of sh.models.values()) if (m.attrs.Controller !== 'No Controller' && Ideas.classify(sh, m.name) === 'generic') { kinds.add('generic'); break; }
+        for (const m of sh.models.values()) if (Ideas.inUse(m, sh) && Ideas.classify(sh, m.name) === 'generic') { kinds.add('generic'); break; }
         return kinds;
     }
 

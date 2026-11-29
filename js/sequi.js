@@ -2247,7 +2247,7 @@
         };
         const groups = [...sh.groups.keys()].map(g => row(g, `group of ${Show.resolveTarget(sh, g).length.toLocaleString()} lights`)).join('');
         // each prop, then its submodels (a part can be a different kind: "MiniTree1/Star")
-        const models = [...sh.models.values()].filter(m => m.attrs.Controller !== 'No Controller').map(m => row(m.name, `${m.type}, ${m.nodes.length.toLocaleString()} lights`) +
+        const models = [...sh.models.values()].filter(m => Ideas.inUse(m, sh)).map(m => row(m.name, `${m.type}, ${m.nodes.length.toLocaleString()} lights`) +
             m.submodels.filter(s => s.nodes.length).map(s => row(m.name + '/' + s.name, `part of ${m.name}, ${s.nodes.length.toLocaleString()} lights`, s.name, true)).join('')).join('');
         $('typesTable').innerHTML = (groups ? `<tr><th colspan="2">Groups</th></tr>${groups}` : '') + (models ? `<tr><th colspan="2">Props</th></tr>${models}` : '') ||
             '<tr><td class="muted">Nothing to show.</td></tr>';
@@ -2808,7 +2808,7 @@
     function matrixChoices() {
         const sh = S.show;
         return [...sh.models.values()]
-            .filter(m => m.attrs.Controller !== 'No Controller' && (Ideas.classify(sh, m.name) === 'matrix' || /Matrix$/.test(m.type)))
+            .filter(m => Ideas.inUse(m, sh) && (Ideas.classify(sh, m.name) === 'matrix' || /Matrix$/.test(m.type)))
             .sort((a, b) => b.nodes.length - a.nodes.length);
     }
     function wordsRowsIn(c, target) { return c.rows.filter(r => r.effect === 'lyrictext' && r.targets.includes(target)); }

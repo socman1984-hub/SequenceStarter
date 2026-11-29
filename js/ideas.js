@@ -146,6 +146,8 @@ const Ideas = (() => {
         return lk && rng() < 0.75 ? { ...lk[Math.floor(rng() * lk.length)] } : null;
     };
     const okFor = (part, cls, id, sel) => EffectPrefs.allowed(part, cls, id, selOr(sel));
+    // the same for one prop or group, by its own column if it has one
+    const okOn = (show, part, t, id, sel = null) => EffectPrefs.allowed(part, classify(show, t), id, selOr(sel), ownOf(t, selOr(sel)));
     // weights with the effects this kind of prop may not use taken out
     const onlyAllowed = (w, cls, sel, part = 'steady') => { const o = {}; for (const [k, v] of Object.entries(w)) if (v > 0 && okFor(part, cls, k, sel)) o[k] = v; return o; };
     const anyOf = w => Object.values(w).some(v => v > 0);
@@ -185,7 +187,17 @@ const Ideas = (() => {
 
     // "No Controller" usually means a parked prop; DMX moving heads are often set up
     // with an absolute channel and no controller named, so they always count.
-    const inUse = m => (m.mh || m.attrs.Controller !== 'No Controller') && !/^old|old_/i.test(m.name);
+    // Only when most props are on a controller: a layout made before the controllers
+    // are set up has "No Controller" on everything, and then it means nothing.
+    const parking = new WeakMap();
+    const parks = show => {
+        if (!parking.has(show)) {
+            const ms = [...show.models.values()];
+            parking.set(show, ms.filter(m => m.attrs.Controller === 'No Controller').length <= ms.length / 2);
+        }
+        return parking.get(show);
+    };
+    const inUse = (m, show) => (m.mh || m.attrs.Controller !== 'No Controller' || !parks(show)) && !/^old|old_/i.test(m.name);
 
     // One target per kind of prop: the broadest group if there is one
     // ("All Arches" rather than "Arches 1-3"), otherwise its models.
@@ -212,7 +224,7 @@ const Ideas = (() => {
             if (!cur || score > cur.score) byClass.set(c, { score, targets: [g] });
         }
         for (const m of show.models.values()) {
-            if (!inUse(m) || excluded.has(m.name)) continue;
+            if (!inUse(m, show) || excluded.has(m.name)) continue;
             const c = classify(show, m.name);
             if (c === 'generic' || c === 'skip') continue;
             if (c === 'face') {
@@ -233,7 +245,7 @@ const Ideas = (() => {
     // travel across the yard as one picture. At least 80% of the lights in use,
     // three or more kinds of prop, nothing left out by the user, no moving heads.
     function wholeHouse(show, excluded = new Set()) {
-        const used = [...show.models.values()].filter(m => inUse(m) && !m.mh && !excluded.has(m.name) && !['face', 'skip'].includes(classify(show, m.name)));
+        const used = [...show.models.values()].filter(m => inUse(m, show) && !m.mh && !excluded.has(m.name) && !['face', 'skip'].includes(classify(show, m.name)));
         const total = used.reduce((a, m) => a + m.nodes.length, 0);
         if (!total) return null;
         let best = null, bestScore = 0;
@@ -721,7 +733,9 @@ const Ideas = (() => {
         const screen = new Set();
         if (matrixWords) {
             for (const r of rows) if (r.trigger === 'span' && isMatrix(r.targets[0])) {
-                r.effect = 'wash'; r.options = { cycles: 1 }; r.level = Math.min(r.level ?? 100, 25);
+                // a slow wash, unless washes are switched off for it: then its own look, dimmed
+                if (okOn(show, 'steady', r.targets[0], 'wash', ctx.fx)) { r.effect = 'wash'; r.options = { cycles: 1 }; }
+                r.level = Math.min(r.level ?? 100, 25);
                 screen.add(r.targets[0]);
             }
             if (words && screen.size) {
@@ -737,7 +751,10 @@ const Ideas = (() => {
             const m = show.models.get(t);
             if (!m || m.nodes.length < 300 || (usePool && !pool.includes(t))) continue;
             const fr = propRng('bed:' + t);
-            const effect = weighted(fr, energy < 0.35 ? { wash: 4, twinkle: 3 } : { wash: 3, twinkle: 3, butterfly: 2 });
+            const bedW = {};
+            for (const [k, v] of Object.entries(energy < 0.35 ? { wash: 4, twinkle: 3 } : { wash: 3, twinkle: 3, butterfly: 2 })) if (okOn(show, 'steady', t, k, ctx.fx)) bedW[k] = v;
+            if (!anyOf(bedW)) continue;
+            const effect = weighted(fr, bedW);
             const colors = pick(fr, ctx.cp.base).slice();
             let options = optionsFor(effect, fr, ctx);
             if (ctx.flip) options = flipOptions(effect, options);
@@ -855,7 +872,7 @@ const Ideas = (() => {
                 const hasKick = (song.model.onsets.kick || []).filter(o => o.s >= 0.35 && o.t >= section.s && o.t < section.e).length >= bars * 2;
                 const trigger = energy > 0.85 && hasKick ? 'kick' : energy > 0.7 ? 'beats' : 'downbeats';
                 const cols = cp.house.slice();
-                const row = { id: Sequencer.newId(), trigger, targets: [...new Set(lit.flatMap(r => r.of ? [r.of] : r.targets))], effect: 'pulse', options: {}, colors: cols, scheme: schemeTag(cols, ctx.scheme), level: 70 };
+                const row = { id: Sequencer.newId(), trigger, targets: [...new Set(lit.flatMap(r => r.of ? [r.of] : r.targets))].filter(t => okOn(show, 'hits', t, 'pulse', ctx.fx)), effect: 'pulse', options: {}, colors: cols, scheme: schemeTag(cols, ctx.scheme), level: 70 };
                 // with a whole-house group, the hit often travels across the yard
                 // instead: a ring from the middle or a chase, on every bar
                 const house = wholeHouse(show, excluded);
@@ -866,7 +883,7 @@ const Ideas = (() => {
                         options: sweep === 'shockwave' ? { width: 25 } : { direction: pick(hr, ['Left-Right', 'Right-Left', 'From Middle', 'To Middle']), chases: 1, rotations: 1, size: 30 } });
                 }
                 if (cp.bar && cols.length > 1) row.colourBy = 'bar';
-                rows.push(row);
+                if (row.targets.length) rows.push(row);
             }
         }
         return rows;
@@ -927,12 +944,15 @@ const Ideas = (() => {
 
     // The props transitions use: the big ones for ramps and sweeps, the ones
     // that read as a burst for shockwaves.
-    function transitionProps(show, excluded = new Set()) {
+    function transitionProps(show, excluded = new Set(), fx = null) {
         const cands = candidates(show, excluded);
         return {
             big: ['roof', 'megatree', 'arch'].filter(c => cands.has(c)).map(c => cands.get(c).targets[0]),
             bursty: ['megatree', 'matrix', 'snowflake', 'star', 'cross'].filter(c => cands.has(c)).map(c => cands.get(c).targets[0]).slice(0, 3),
             house: wholeHouse(show, excluded),
+            // ramps brighten with Solid color: only props it is switched on for
+            canFlash: t => okOn(show, 'hits', t, 'pulse', fx),
+            ramp: ['roof', 'megatree', 'arch'].filter(c => cands.has(c) && okOn(show, 'steady', cands.get(c).targets[0], 'on', fx)).map(c => cands.get(c).targets[0]),
         };
     }
 
@@ -965,19 +985,21 @@ const Ideas = (() => {
             for (const r of (cb ? cb.rows : [])) if (r.trigger === 'span' && r.colors && r.colors[0]) n.set(r.colors[0], (n.get(r.colors[0]) || 0) + 1);
             return [...n].sort((x, y) => y[1] - x[1]).map(x => x[0])[0] || scheme.colors[0];
         })();
+        const flashable = () => props.canFlash ? lit().filter(props.canFlash) : lit();
         const add = (c, row) => c.rows.push({ id: Sequencer.newId(), tr: tag, scheme: 'custom', options: {}, ...row });
         switch (move) {
             case 'build':
                 // a held breath, then the whole house lands together
                 if (sa) {
                     ca.dip = 1.5; ca.dipFor = tag;
-                    if (props.big.length) add(ca, { trigger: 'leadin', targets: props.big, effect: 'on', options: { start: 5, end: 100 }, colors: [colour] });
+                    const ramp = props.ramp || props.big;
+                    if (ramp.length) add(ca, { trigger: 'leadin', targets: ramp, effect: 'on', options: { start: 5, end: 100 }, colors: [colour] });
                 }
-                if (sb && lit().length) add(cb, { trigger: 'first', targets: lit(), effect: 'pulse', colors: [scheme.colors[2] || '#FFFFFF'] });
+                if (sb && flashable().length) add(cb, { trigger: 'first', targets: flashable(), effect: 'pulse', colors: [scheme.colors[2] || '#FFFFFF'] });
                 break;
             case 'ramp':
                 // the big props brighten over the last two bars; no gap
-                if (sa && props.big.length) add(ca, { trigger: 'leadin', targets: props.big, effect: 'on', options: { start: 10, end: 100 }, colors: [colour] });
+                if (sa && (props.ramp || props.big).length) add(ca, { trigger: 'leadin', targets: props.ramp || props.big, effect: 'on', options: { start: 10, end: 100 }, colors: [colour] });
                 break;
             case 'sweep':
                 // a chase runs across the house in the last bar: through the whole-house
@@ -991,7 +1013,7 @@ const Ideas = (() => {
                 break;
             case 'colourhit':
                 // the new part lands with a flash in its own colour
-                if (sb && lit().length) add(cb, { trigger: 'first', targets: lit(), effect: 'pulse', colors: [colour], level: 70 });
+                if (sb && flashable().length) add(cb, { trigger: 'first', targets: flashable(), effect: 'pulse', colors: [colour], level: 70 });
                 break;
             case 'wipe':
             case 'circlein':
@@ -1030,8 +1052,11 @@ const Ideas = (() => {
         // parts the user set a loudness for (0..1) are that loud, exactly
         if (louds) for (const [id, v] of Object.entries(louds)) if (energies.has(id)) energies.set(id, v);
         const ending = endingFade(song);
-        if (whole && cands.has('flood')) {
-            const row = { id: Sequencer.newId(), trigger: 'span', targets: cands.get('flood').targets, effect: 'wash', options: { cycles: Math.max(1, Math.round(song.model.duration / 30)) }, colors: scheme.colors.slice(), scheme: scheme.id, level: 60 };
+        // floods: a slow wash under the whole song, or a solid color if washes are
+        // switched off for them, or nothing if both are
+        const floodFx = whole && cands.has('flood') && ['wash', 'on'].find(id => okOn(show, 'steady', cands.get('flood').targets[0], id, fx));
+        if (floodFx) {
+            const row = { id: Sequencer.newId(), trigger: 'span', targets: cands.get('flood').targets, effect: floodFx, options: floodFx === 'wash' ? { cycles: Math.max(1, Math.round(song.model.duration / 30)) } : {}, colors: floodFx === 'wash' ? scheme.colors.slice() : [scheme.colors[0]], scheme: floodFx === 'wash' ? scheme.id : 'custom', level: 60 };
             if (ending) row.endFade = ending;
             plan.whole.rows.push(row);
         }
@@ -1064,7 +1089,7 @@ const Ideas = (() => {
         if (intensity == null) {
             const doing = new Set(todo.map(s => s.id));
             const trng = rngFrom(seed ^ 0x2545f491);
-            const props = transitionProps(show, excluded);
+            const props = transitionProps(show, excluded, fx);
             const pairs = [];
             for (let i = 0; i + 1 < all.length; i++) {
                 const A = all[i], B = all[i + 1];
@@ -1083,7 +1108,7 @@ const Ideas = (() => {
                 else if (p === biggest && p.jump >= 0.3) move = 'build';
                 else {
                     const opts = p.jump >= 0.35 ? ['ramp', 'sweep', 'burst', 'circlein'] : p.jump >= 0.2 ? ['ramp', 'sweep', 'burst', 'colourhit', 'wipe', 'circlein'] : ['crossfade', 'colourhit', 'sweep', 'ramp', 'wipe'];
-                    const fresh = opts.filter(o => o !== prev && (o !== 'burst' || props.bursty.length) && (o !== 'ramp' || props.big.length) && (o !== 'sweep' || props.big.length || props.house));
+                    const fresh = opts.filter(o => o !== prev && (o !== 'burst' || props.bursty.length) && (o !== 'ramp' || (props.ramp || props.big).length) && (o !== 'sweep' || props.big.length || props.house));
                     move = pick(trng, fresh.length ? fresh : opts);
                 }
                 prev = move;
@@ -1117,5 +1142,5 @@ const Ideas = (() => {
     // the kinds of prop the last ideas left out (nothing switched on for them), then forgets them
     const takeSkipped = () => { const s = [...skipped]; skipped = new Set(); return s; };
 
-    return { takeSkipped, rowIdea, movingHeadIdea, TRANSITIONS, applyTransition, transitionProps, wholeHouse, guessClass, CLASS_LABELS, sectionIdea, partIdea, planIdea, partEnergies, phrases, classify, candidates, mixEntries, FEELS, INTENSITIES, LEVELS };
+    return { takeSkipped, rowIdea, movingHeadIdea, TRANSITIONS, applyTransition, transitionProps, wholeHouse, inUse, guessClass, CLASS_LABELS, sectionIdea, partIdea, planIdea, partEnergies, phrases, classify, candidates, mixEntries, FEELS, INTENSITIES, LEVELS };
 })();

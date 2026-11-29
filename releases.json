@@ -1,5 +1,15 @@
 [
   {
+    "version": "2026.11.29.2",
+    "date": "2026-11-29",
+    "title": "All your props found, and switched-off effects stay off",
+    "items": [
+      ["fixed", "Layouts where most props have no controller set yet (\"No Controller\") were treated as if every prop was parked, so ideas, Prop types and Effects for props saw only your groups. Every prop is used now; No Controller only means parked when most of your props are on a controller."],
+      ["fixed", "Effects switched off in Effects for props, like Color wash, Solid color or Flash and fade, could still turn up: on floods, under words on the matrix, behind singing faces, and in the changes between parts. Ideas now leave them out everywhere."],
+      ["better", "Reported by Statik on Discord. Thank you!"]
+    ]
+  },
+  {
     "version": "2026.11.29",
     "date": "2026-11-29",
     "title": "Pick the render style on group rows",
