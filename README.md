@@ -193,7 +193,7 @@ Ctrl+Z undoes. Edits are kept per song (keyed by word position + word), survive
   does the beat show, are loud parts brighter. *Try 4 ideas, keep the best fit* makes four
   ideas and keeps the best one. Light rows have *Brightness %* and, for steady rows,
   *Fade at end*, *Fade in / out* (every effect), *Mix* (add or mask) and, on groups,
-  *On a group*; each part has *Hold a breath at the end*.
+  *Render style* (Default, Per Preview, Per Model, Overlay); each part has *Hold a breath at the end*.
 - Ideas borrow pro technique (studied from bought sequences; techniques only, no effects
   copied): round props in a group all show the same picture, loud parts give them a fast
   run of short hits on kick and snare, almost every effect fades in or out, matrices and

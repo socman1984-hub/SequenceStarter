@@ -70,6 +70,7 @@ const Sequencer = (() => {
     //         softIn / softOut: seconds every effect of the row fades in / out,
     //         blend: 'unmask' | 'mask' (how it mixes with the layers below; default adds),
     //         overlay: on a group, every prop shows the same thing (xLights' Overlay buffer),
+    //         buffer: 'default' (on a group, xLights' Default render style: the group's own layout),
     //         chop: 'beat' | 'bar' (a steady row restarts on each), alt: 'dir' | 'colour' | 'both'
     //         (what changes at each restart), sparkles: 0..200 (+ musicSparkles),
     //         inTr / outTr: 'wipe' | 'circle' (how its first / last effect comes in / goes;
@@ -367,7 +368,9 @@ const Sequencer = (() => {
                     }
                     const o = eff.needsFace ? { ...spanOpts, face: spanOpts.face || show.models.get(target).faces[0].name } : spanOpts;
                     const isGroup = show.groups.has(target);
-                    const perModel = isGroup && (eff.dmx || (row.perModel ?? eff.perModel));
+                    // Default: the group's own layout in xLights (Minimal Grid unless the group says otherwise)
+                    const dflt = isGroup && !eff.dmx && !row.overlay && row.buffer === 'default';
+                    const perModel = isGroup && (eff.dmx || (dflt ? !/^(minimalGrid|grid)$/.test(show.groups.get(target).layout || 'minimalGrid') : (row.perModel ?? eff.perModel)));
                     let level = row.level != null ? Math.max(0, Math.min(100, row.level)) : 100;
                     // the part's brightness on top (xLights' Brightness goes to 400); never on DMX channels
                     if (c.bright != null && c.bright !== 100 && !eff.dmx) level = Math.max(0, Math.min(400, Math.round(level * c.bright / 100)));
@@ -389,7 +392,7 @@ const Sequencer = (() => {
                     let sf = eff.dmx ? 0 : startFade, ef = eff.dmx ? 0 : endFade || softOut;
                     if (inTr) sf = Math.min(len2 * 0.6, sf || row.inTrTime || song.grid.T * 2);
                     if (outTr) ef = Math.min(len2 * 0.6, ef || row.outTrTime || song.grid.T * 2);
-                    const fx = { sMs, eMs, eff, o, colors: spanColors, pal: spanPal, index, rowId: row.id, isGroup, perModel: perModel || (isGroup && !!row.overlay && !eff.dmx), overlay: isGroup && !!row.overlay && !eff.dmx, blend, level: eff.dmx ? 100 : level, endFade: ef, startFade: sf, target,
+                    const fx = { sMs, eMs, eff, o, colors: spanColors, pal: spanPal, index, rowId: row.id, isGroup, perModel: perModel || (isGroup && !!row.overlay && !eff.dmx), overlay: isGroup && !!row.overlay && !eff.dmx, dflt, ppv: dflt ? false : undefined, blend, level: eff.dmx ? 100 : level, endFade: ef, startFade: sf, target,
                         inTr, outTr, sparkles: eff.dmx ? 0 : Math.max(0, Math.min(200, +row.sparkles || 0)), music: !!row.musicSparkles, spin: eff.dmx ? 0 : Math.max(0, Math.min(20, +row.spin || 0)), marks: vuMarks };
                     if (eff.blackout) { offs.push(fx); count++; return; }
                     place(target, fx, isEvent || blend || eff.canvas ? 1 : 0);
@@ -717,7 +720,7 @@ const Sequencer = (() => {
             let s = fx.eff.settings(fx.o, { ...ctx, fx, show });
             // A group row's buffer has to be stated, or xLights uses the group's
             // default layout and the effect lands somewhere else than the preview shows.
-            if (fx.isGroup) s = `B_CHOICE_BufferStyle=${fx.overlay ? overlayStyle(fx.target) : fx.perModel ? 'Per Model Default' : 'Per Preview'},` + s;
+            if (fx.isGroup) s = `B_CHOICE_BufferStyle=${fx.overlay ? overlayStyle(fx.target) : fx.dflt ? 'Default' : fx.perModel ? 'Per Model Default' : 'Per Preview'},` + s;
             if (fx.level !== 100) s += `,C_SLIDER_Brightness=${Math.round(fx.level)}`;
             if (fx.endFade > 0 && !/T_TEXTCTRL_Fadeout=/.test(s)) s += `,T_TEXTCTRL_Fadeout=${fx.endFade.toFixed(2)}`;
             if (fx.startFade > 0 && !/T_TEXTCTRL_Fadein=/.test(s)) s += `,T_TEXTCTRL_Fadein=${fx.startFade.toFixed(2)}`;

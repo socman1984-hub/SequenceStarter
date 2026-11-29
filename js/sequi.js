@@ -1960,7 +1960,7 @@
               ${eff.id !== 'faces' && !eff.dmx && !eff.blackout ? `<label title="White sparkles on the lit lights (xLights palette sparkles); 0 = none">Sparkles <input type="number" class="spk" min="0" max="200" step="10" value="${r.sparkles || 0}"></label><label class="chk" title="Sparkle more when the music is loud"><input type="checkbox" class="mspk" ${r.musicSparkles ? 'checked' : ''}> with the music</label>` : ''}
               ${eff.id !== 'faces' && !eff.dmx && !eff.blackout ? `<label title="How the row's first effect comes in (lasts its fade-in time, or 2 beats)">Comes in <select class="intr"><option value="" ${!r.inTr ? 'selected' : ''}>fade</option><option value="wipe" ${r.inTr === 'wipe' ? 'selected' : ''}>wipe</option><option value="circle" ${r.inTr === 'circle' ? 'selected' : ''}>circle burst</option></select></label><label title="How the row's last effect goes away">Goes <select class="outtr"><option value="" ${!r.outTr ? 'selected' : ''}>fade</option><option value="wipe" ${r.outTr === 'wipe' ? 'selected' : ''}>wipe</option><option value="circle" ${r.outTr === 'circle' ? 'selected' : ''}>circle</option></select></label><label title="Turn the whole picture this many times over each effect (0 = still)">Spin <input type="number" class="spin" min="0" max="20" step="0.5" value="${r.spin || 0}"></label>` : ''}
               ${eff.id !== 'faces' && !eff.dmx ? `<label title="How this row mixes with the rows under it on the same lights. Mask: a moving shape (blades, spirals, a ring) shows the colors of the row below only where it is lit.">Mix <select class="blend">${Object.entries(Effects.BLENDS).map(([k, b]) => `<option value="${k}" ${(r.blend || 'add') === k ? 'selected' : ''}>${esc(b.label)}</option>`).join('')}</select></label>` : ''}
-              ${r.targets.some(t => S.show.groups.has(t)) && !eff.use.includes('vocal') && !eff.dmx ? `<label title="On a group: one picture across the yard, each prop running the effect on its own, or every prop showing exactly the same picture (xLights' Overlay)">On a group <select class="gstyle"><option value="across" ${!r.overlay && !(r.perModel ?? eff.perModel) ? 'selected' : ''}>Across the yard</option><option value="each" ${!r.overlay && (r.perModel ?? eff.perModel) ? 'selected' : ''}>Each prop on its own</option><option value="same" ${r.overlay ? 'selected' : ''}>Every prop the same</option></select></label>` : ''}
+              ${r.targets.some(t => S.show.groups.has(t)) && !eff.use.includes('vocal') && !eff.dmx ? `<label title="How xLights lays the effect over a group (its Render Style): Default uses the group's own layout from xLights' Layout tab, Per Preview draws one picture across the yard, Per Model runs the effect on each prop on its own, Overlay shows every prop exactly the same picture">Render style <select class="gstyle">${(() => { const st = groupStyleOf(r, eff); return [['default', 'Default (group layout)'], ['across', 'Per Preview (across the yard)'], ['each', 'Per Model (each prop on its own)'], ['same', 'Overlay (every prop the same)']].map(([v, l]) => `<option value="${v}" ${st === v ? 'selected' : ''}>${l}</option>`).join(''); })()}</select></label>` : ''}
               <span class="row-btns"><button type="button" class="btn small dup" title="Duplicate">Duplicate</button><button type="button" class="btn small del" title="Remove">Remove</button></span>
             </div>
             </div>`;
@@ -2079,8 +2079,10 @@
         }, { render: false }));
         const gs = el.querySelector('.gstyle');
         if (gs) gs.addEventListener('change', () => commit(() => {
-            if (gs.value === 'same') { r.overlay = true; delete r.perModel; }
-            else { delete r.overlay; r.perModel = gs.value === 'each'; }
+            delete r.overlay; delete r.perModel; delete r.buffer;
+            if (gs.value === 'same') r.overlay = true;
+            else if (gs.value === 'default') r.buffer = 'default';
+            else r.perModel = gs.value === 'each';
         }, { render: false }));
         for (const [cls, key] of [['.sin', 'softIn'], ['.sout', 'softOut']]) {
             const inp = el.querySelector(cls);
@@ -3287,6 +3289,13 @@
         const m = v.match(/^(.*)[\\/][^\\/]+$/);
         if (m) try { localStorage.setItem(songDirKey, m[1]); } catch (err) { /* none */ }
     });
+
+    // a group row's render style: default / across (Per Preview) / each (Per Model) / same (Overlay)
+    function groupStyleOf(r, eff) {
+        if (r.overlay) return 'same';
+        if (r.buffer === 'default') return 'default';
+        return (r.perModel ?? eff.perModel) ? 'each' : 'across';
+    }
 
     function buildXsq() {
         const song = XLWeb.song();

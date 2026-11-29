@@ -149,7 +149,7 @@ const Show = (() => {
             const name = el.getAttribute('name');
             if (!name) return;
             const members = (el.getAttribute('models') || '').split(',').map(s => s.trim()).filter(Boolean);
-            show.groups.set(name, { name, members, gridSize: parseInt(el.getAttribute('GridSize'), 10) || 400 });
+            show.groups.set(name, { name, members, gridSize: parseInt(el.getAttribute('GridSize'), 10) || 400, layout: el.getAttribute('layout') || 'minimalGrid' });
         };
         for (const el of doc.querySelectorAll('models > model')) {
             const a = {};

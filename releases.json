@@ -1,5 +1,14 @@
 [
   {
+    "version": "2026.11.29",
+    "date": "2026-11-29",
+    "title": "Pick the render style on group rows",
+    "items": [
+      ["new", "Light rows on a group have a Render style choice with xLights' own names: Default (the group's own layout from xLights), Per Preview (one picture across the yard), Per Model (each prop on its own) and Overlay (every prop the same). The preview and the exported sequence both follow it."],
+      ["better", "Suggested by Mike - 5v/12v on Discord. Thank you!"]
+    ]
+  },
+  {
     "version": "2026.11.28",
     "date": "2026-11-28",
     "title": "Ideas use your All group",

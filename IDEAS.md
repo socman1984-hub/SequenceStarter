@@ -390,6 +390,16 @@ show); 7 the test hooks stay on purpose (harmless, used for testing); 8 not need
 
 ## Done
 
+- **2026-11-29:** *Render style on group rows* (Mike - 5v/12v, Discord: switch between group Default and Per Model per
+  effect). The row's *On a group* choice became *Render style* with xLights' names: Default (new, `row.buffer =
+  'default'`, exports `B_CHOICE_BufferStyle=Default`), Per Preview, Per Model, Overlay; old perModel / overlay plans
+  still read the same. Preview draws Default as xLights does: the group's `layout` (now read in show.js) minimalGrid /
+  grid -> the group's own GridSize-scaled buffer, anything else (perModelDefault, horizontal / vertical per model) ->
+  per prop (horizontal / vertical stacking not drawn). Checked with xLights renders of Bars on All Arches / Spinners /
+  Snowflakes in every style: in both xLights and the preview Default matched the group spread and differed from Per
+  Model the same way. Noticed then: the preview's Bars is offset from xLights' (bands land shifted on every style),
+  a separate bug.
+
 - **2026-11-28:** *Ideas use a whole-house group* (Statik, Discord: "an All group ... populate effects to the
   all group"). `Ideas.wholeHouse`: the group covering >= 80% of the lights in use, 3+ prop kinds, no moving
   heads, nothing left out; an exact name All / Everything / Whole House wins a tie. In parts at loudness >= 0.6,

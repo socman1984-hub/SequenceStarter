@@ -2,6 +2,13 @@
 
 Release notes for SequenceStarter, newest first. The same list is in the app under **✨ What's new**.
 
+## 2026.11.29 — Pick the render style on group rows
+
+_2026-11-29_
+
+- **New:** Light rows on a group have a Render style choice with xLights' own names: Default (the group's own layout from xLights), Per Preview (one picture across the yard), Per Model (each prop on its own) and Overlay (every prop the same). The preview and the exported sequence both follow it.
+- **Better:** Suggested by Mike - 5v/12v on Discord. Thank you!
+
 ## 2026.11.28 — Ideas use your All group
 
 _2026-11-28_
