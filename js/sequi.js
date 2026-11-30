@@ -1635,6 +1635,10 @@
         const isel = $('ideaIntensity');
         if (!isel.options.length) isel.innerHTML = Ideas.INTENSITIES.map(x => `<option value="${x.id}">${esc(x.label)}</option>`).join('');
         isel.value = S.plan.ideaIntensity || 'auto';
+        const vsel = $('ideaVariety');
+        if (!vsel.options.length) vsel.innerHTML = Ideas.VARIETY.map(x => `<option value="${x.id}" title="${esc(x.note)}">${esc(x.label)}</option>`).join('');
+        vsel.value = ideaVariety();
+        drawVocab();
         $('ideaMatrixWords').checked = !!S.plan.ideaMatrixWords;
         drawHeadsBox();
         $('ideaPhrased').checked = S.plan.ideaPhrased !== false;
@@ -2119,6 +2123,30 @@
     $('ideaScheme').addEventListener('change', e => { S.plan.ideaScheme = e.target.value; savePlan(); });
     $('ideaFeel').addEventListener('change', e => { S.plan.ideaFeel = e.target.value; savePlan(); });
     $('ideaIntensity').addEventListener('change', e => { S.plan.ideaIntensity = e.target.value; savePlan(); });
+    $('ideaVariety').addEventListener('change', e => { S.plan.ideaVariety = e.target.value; savePlan(); drawVocab(); });
+    // A profile built from someone's own sequences is meant to look like them: Familiar.
+    const ideaVariety = () => S.plan.ideaVariety || (EffectPrefs.current().about ? 'familiar' : 'mixed');
+    // The effects this song drew (Variety), per kind of prop in the show.
+    function drawVocab() {
+        const el = $('ideaVocab');
+        if (!el) return;
+        const v = S.plan.vocab;
+        if (!v || !S.show || ideaVariety() === 'familiar') { el.textContent = ideaVariety() === 'familiar' ? 'Every song uses the same odds.' : 'Suggest a plan to give this song its own effects.'; return; }
+        const kinds = [...Ideas.candidates(S.show).keys()].filter(k => v.steady[k]);
+        const name = id => (Effects.get(id) || { label: id }).label.replace(/ \(.*\)$/, '');
+        el.textContent = kinds.length ? 'This song: ' + kinds.map(k => `${Ideas.CLASS_LABELS[k] || k} – ${v.steady[k].map(name).join(', ')}`).join(' · ') : '';
+    }
+    // the effects of the last songs made in this browser, so the next song draws away from them
+    const RECENT = 'xlweb-recent-vocab';
+    const recentVocab = song => { try { return (JSON.parse(localStorage.getItem(RECENT)) || []).filter(r => r.song !== song.fileName).slice(0, 5); } catch (e) { return []; } };
+    function rememberVocab(song, vocab) {
+        if (!vocab) return;
+        try {
+            const list = recentVocab(song);
+            list.unshift({ song: song.fileName, steady: vocab.steady, hits: vocab.hits });
+            localStorage.setItem(RECENT, JSON.stringify(list.slice(0, 5)));
+        } catch (e) { /* storage blocked */ }
+    }
     const ideaMood = () => ({
         feel: S.plan.ideaFeel || 'auto',
         intensity: (Ideas.INTENSITIES.find(x => x.id === (S.plan.ideaIntensity || 'auto')) || {}).value ?? null,
@@ -2128,6 +2156,7 @@
         mhParts: S.plan.mh && Array.isArray(S.plan.mh.parts) ? S.plan.mh.parts : null,
         phrased: S.plan.ideaPhrased !== false,
         fx: EffectPrefs.current(),
+        vocab: ideaVariety() !== 'familiar' && S.plan.vocab || null,
     });
     // "Arches was left out…": kinds of prop the effect choices give no effect
     function skippedNote() {
@@ -2655,7 +2684,10 @@
         for (const [id, c] of Object.entries(S.plan.sections)) if (c.pool && c.pool.length) pools[id] = c.pool;
         const louds = {};
         for (const [id, c] of Object.entries(S.plan.sections)) if (c.loud != null) louds[id] = c.loud / 100;
-        const make = () => Ideas.planIdea(song, S.show, { seed: Math.floor(Math.random() * 2 ** 31), scheme: ideaScheme(), alike: $('ideaAlike').checked, pools, sections, whole, schemes: partSchemes(), louds, ...ideaMood() });
+        // redoing every part draws the song a new set of effects; some parts keep its set
+        const fresh = sections.length === song.sections.length || !S.plan.vocab || S.plan.vocab.variety !== ideaVariety();
+        const recent = recentVocab(song);
+        const make = () => Ideas.planIdea(song, S.show, { seed: Math.floor(Math.random() * 2 ** 31), scheme: ideaScheme(), alike: $('ideaAlike').checked, pools, sections, whole, schemes: partSchemes(), louds, ...ideaMood(), variety: ideaVariety(), recent, vocab: ideaVariety() === 'familiar' ? null : fresh ? undefined : S.plan.vocab });
         // only the chosen parts change; everything else keeps its lights
         const merged = idea => {
             const p = { ...S.plan, whole: whole ? { ...S.plan.whole, ...idea.whole, rows: withKept(S.plan.whole.rows, idea.whole.rows) } : S.plan.whole, sections: { ...S.plan.sections } };
@@ -2694,7 +2726,10 @@
         commit(() => {
             if (whole) S.plan.whole = next.whole;
             for (const s of sections) S.plan.sections[s.id] = next.sections[s.id];
+            if (fresh) S.plan.vocab = idea.vocab;
         });
+        if (fresh) rememberVocab(song, idea.vocab);
+        drawVocab();
         $('suggestPlan').textContent = '🎲 Another idea';
         const what = sections.length === song.sections.length ? 'the whole song' : sections.length ? sections.map(s => s.name).join(', ') : 'the whole-song layer';
         setPlanStatus(`New idea for ${what}${best ? ` (best fit of ${TRIES} tried: ${best.r.score})` : ''}. Press 🎲 Another idea to keep trying, Undo to go back, or change any section by hand.${skippedNote()}`);

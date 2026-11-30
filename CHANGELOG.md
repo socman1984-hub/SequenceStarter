@@ -2,6 +2,13 @@
 
 Release notes for SequenceStarter, newest first. The same list is in the app under **✨ What's new**.
 
+## 2026.11.29.3 — Each song gets its own effects
+
+_2026-11-29_
+
+- **New:** A new Variety setting under Idea settings. On Mixed (the new default), each song gets its own two or three effects for each kind of prop, so your arches might wave in one song and fan in the next instead of chasing in every song. Soft songs lean on calm effects and driving ones on busy ones, and the last few songs you made are steered away from. The line under Variety shows what this song got. Adventurous brings rarely used effects up more often; Familiar keeps the old behavior.
+- **Better:** Suggested by Statik on Discord. Thank you!
+
 ## 2026.11.29.2 — All your props found, and switched-off effects stay off
 
 _2026-11-29_

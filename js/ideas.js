@@ -263,6 +263,95 @@ const Ideas = (() => {
         return best;
     }
 
+    // ---------- each song its own effects (Variety) ----------
+    //
+    // With the same odds every song, each prop's favourite effect wins nearly every
+    // time and every song looks alike. So before planning, a song draws a short set of
+    // effects per kind of prop (its vocabulary) from the ones switched on, with the odds
+    // flattened, tilted by how driving the song is, and away from the last songs' sets.
+    // Inside the song everything picks from that set; across songs the sets differ.
+    const VARIETY = [
+        { id: 'familiar', label: 'Familiar', pow: 1, note: 'the same odds every song (the effect choices as they are)' },
+        { id: 'mixed', label: 'Mixed', pow: 0.5, note: 'each song draws its own few effects per kind of prop' },
+        { id: 'adventurous', label: 'Adventurous', pow: 0.25, note: 'own effects per song, rarely used ones come up often' },
+    ];
+    // screens and big round props carry more looks than simple outlines
+    const WIDE = new Set(['megatree', 'matrix', 'spinner', 'snowflake']);
+    const clamp01 = x => Math.max(0, Math.min(1, x));
+    // How driving a song is, 0 (a soft ballad) .. 1 (a pounding one): mostly how many drum
+    // hits it has per second. Loudness is measured relative to each song and tempo is often
+    // read at double time on slow songs, so neither tells songs apart.
+    function songDrive(song) {
+        const o = song.model.onsets || {}, dur = Math.max(1, song.model.duration);
+        const per = k => ((o[k] || []).filter(x => x.s >= 0.35).length) / dur;
+        const drums = per('kick') + per('snare') + per('hat');
+        return Math.round((0.8 * clamp01((drums - 0.5) / 3) + 0.2 * clamp01(per('all') / 1.5)) * 100) / 100;
+    }
+    // weighted draw of n keys, without repeats
+    function drawSome(rng, w, n) {
+        const left = { ...w }, out = [];
+        while (out.length < n && anyOf(left)) { const k = weighted(rng, left); out.push(k); delete left[k]; }
+        return out;
+    }
+    // recent: vocabularies of the last songs made here ([{ steady, hits }]), drawn away from
+    function songVocab(song, show, { seed, variety = 'familiar', fx = null, recent = [] }) {
+        const v = VARIETY.find(x => x.id === variety);
+        if (!v || v.pow >= 1) return null;
+        const sel = selOr(fx), rng = rngFrom(seed ^ 0x6a09e667), drive = songDrive(song);
+        const ctx = { song };
+        const out = { variety, drive, steady: {}, hits: {} };
+        for (const cls of Object.keys(CLASS_LABELS)) {
+            if (cls === 'face' || cls === 'skip' || cls === 'movinghead') continue;
+            for (const part of ['steady', 'hits']) {
+                const w0 = part === 'steady' ? steadyWeights(cls, sel) : hitWeights(cls, sel);
+                const w = {};
+                for (const [k, x] of Object.entries(w0)) {
+                    const e = Effects.get(k);
+                    if (!e || e.canvas || !usable(k, ctx)) continue;
+                    let y = Math.pow(x, v.pow);
+                    if (CALM.has(k)) y *= 0.5 + (1 - drive) * 1.5;
+                    if (BUSY.has(k)) y *= 0.5 + drive * 1.5;
+                    for (const r of recent) if (r && r[part] && (r[part][cls] || []).includes(k)) y *= 0.6;
+                    if (y > 0) w[k] = y;
+                }
+                const n = part === 'hits' ? 2 : WIDE.has(cls) ? 3 : 2;
+                if (Object.keys(w).length <= n) continue;
+                let picked = [];
+                if (part === 'steady') {
+                    // something for the quiet parts and something for the loud ones
+                    const calm = Object.fromEntries(Object.entries(w).filter(([k]) => CALM.has(k)));
+                    const busy = Object.fromEntries(Object.entries(w).filter(([k]) => BUSY.has(k)));
+                    if (anyOf(calm) && anyOf(busy)) picked = [weighted(rng, calm), weighted(rng, busy)];
+                }
+                const rest = { ...w };
+                for (const k of picked) delete rest[k];
+                out[part][cls] = picked.concat(drawSome(rng, rest, n - picked.length));
+            }
+        }
+        return out;
+    }
+    // Weights cut down to the song's set for this kind of prop, at the song's flatter odds.
+    // Layer tools (Warp…) stay as they are; if nothing allowed is left in the set (a prop
+    // with its own column in a profile), the weights are left alone.
+    function inVocab(w, ctx, part, cls) {
+        const voc = ctx.vocab, list = voc && voc[part] && voc[part][cls];
+        if (!list) return w;
+        const pow = (VARIETY.find(x => x.id === voc.variety) || VARIETY[0]).pow;
+        const out = {};
+        for (const [k, x] of Object.entries(w)) {
+            const e = Effects.get(k);
+            if (e && e.canvas) out[k] = x;
+            else if (list.includes(k) && x > 0) {
+                // a soft song leans on its calm effects, a driving one on its busy ones
+                let y = Math.pow(x, pow);
+                if (CALM.has(k)) y *= 0.5 + (1 - voc.drive) * 1.5;
+                if (BUSY.has(k)) y *= 0.5 + voc.drive * 1.5;
+                out[k] = y;
+            }
+        }
+        return Object.entries(out).some(([k, x]) => x > 0 && !(Effects.get(k) && Effects.get(k).canvas)) ? out : w;
+    }
+
     // ---------- one row ----------
 
     function optionsFor(effect, rng, ctx) {
@@ -395,7 +484,7 @@ const Ideas = (() => {
         if (cls === 'face') {
             return { id: Sequencer.newId(), trigger: 'singing', targets: [target], effect: 'faces', options: {}, colors: ['#FFFFFF'], scheme: 'white' };
         }
-        const w = { ...steadyWeights(cls, ctx.fx, target) };
+        const w = { ...inVocab(steadyWeights(cls, ctx.fx, target), ctx, 'steady', cls) };
         for (const k of Object.keys(w)) if (!usable(k, ctx)) delete w[k];
         if (!anyOf(w)) { skipped.add(cls); return null; }
         const e = ctx.style;
@@ -462,7 +551,7 @@ const Ideas = (() => {
 
     function hitRow(show, target, rng, ctx) {
         const cls = classify(show, target);
-        const w = hitWeights(cls, ctx.fx, target);
+        const w = inVocab(hitWeights(cls, ctx.fx, target), ctx, 'hits', cls);
         if (!anyOf(w)) return null;
         const effect = weighted(rng, w);
         let trigger;
@@ -642,7 +731,7 @@ const Ideas = (() => {
     // (a later phrase of a long part); matrixWords: the matrix shows the lyrics
     // in lifting parts and is a dim bed everywhere else.
     // mhParts: the parts moving heads join (null: every part)
-    function sectionIdea(section, song, show, { pool, seed, scheme, feel = 'auto', intensity = null, exclude = [], mix = null, energy = null, style = null, turn = null, flip = false, matrixWords = false, mhParts = null, fx = null }) {
+    function sectionIdea(section, song, show, { pool, seed, scheme, feel = 'auto', intensity = null, exclude = [], mix = null, energy = null, style = null, turn = null, flip = false, matrixWords = false, mhParts = null, fx = null, vocab = null }) {
         const excluded = exclude instanceof Set ? exclude : modelsOf(show, exclude);
         ownShow = show;
         if (pool && pool.length && excluded.size) pool = pool.filter(t => ![...modelsOf(show, [t])].some(m => excluded.has(m)));
@@ -657,7 +746,7 @@ const Ideas = (() => {
         const lift = LIFT.test(section.name) || energy >= 0.75;
         if (turn == null) turn = Math.max(0, turnOf(song, section));
         const cp = colourPlan(scheme, energy, lift, turn);
-        const ctx = { energy, style, bars, scheme, feel: f, speed: f.speed, level: levelFor(energy), cp, flip, fx: selOr(fx), song };
+        const ctx = { energy, style, bars, scheme, feel: f, speed: f.speed, level: levelFor(energy), cp, flip, fx: selOr(fx), song, vocab };
 
         // Every prop type in a fixed order for this seed; the part takes as many
         // from the front as its loudness calls for, so a louder repeat adds props
@@ -837,7 +926,7 @@ const Ideas = (() => {
                 const trigs = both ? (i === 0 ? ['kick', 'snare'] : ['snare']) : (i === 0 ? ['beats'] : []);
                 for (const trig of trigs) {
                     if (have.has(trig) || (trig !== 'beats' && have.has('beats'))) continue;
-                    const hw = hitWeights(classify(show, t), ctx.fx, t);
+                    const hw = inVocab(hitWeights(classify(show, t), ctx.fx, t), ctx, 'hits', classify(show, t));
                     if (!anyOf(hw)) continue;
                     const effect = weighted(hr, hw);
                     const colors = trig === 'snare' ? [ctx.cp.accent || ctx.cp.hit[0]] : ctx.cp.hit.slice();
@@ -857,7 +946,7 @@ const Ideas = (() => {
             if (small.length && energy >= 0.3 && mr() < 0.35) {
                 const t = pick(mr, small);
                 const trig = sung ? 'notes' : (song.model.onsets.all || []).length ? 'onsets' : null;
-                const mw = hitWeights(classify(show, t), ctx.fx, t);
+                const mw = inVocab(hitWeights(classify(show, t), ctx.fx, t), ctx, 'hits', classify(show, t));
                 const me = mw.pulse ? 'pulse' : anyOf(mw) ? weighted(mr, mw) : null;
                 if (trig && me) rows.push({ id: Sequencer.newId(), trigger: trig, targets: [t], effect: me, options: hitOptions(me, mr, ctx, classify(show, t), t), colors: [ctx.cp.accent || ctx.cp.hit[0]], scheme: 'custom', level: 80 });
             }
@@ -1036,9 +1125,12 @@ const Ideas = (() => {
     }
 
     // schemes: { [sectionId]: scheme } for parts that have their own colours
-    function planIdea(song, show, { seed, scheme, alike, pools, sections, whole = true, feel = 'auto', intensity = null, exclude = [], mix = null, matrixWords = false, phrased = true, mhParts = null, schemes = null, fx = null, louds = null }) {
+    function planIdea(song, show, { seed, scheme, alike, pools, sections, whole = true, feel = 'auto', intensity = null, exclude = [], mix = null, matrixWords = false, phrased = true, mhParts = null, schemes = null, fx = null, louds = null, variety = 'familiar', vocab, recent = [] }) {
         const rng = rngFrom(seed);
         const plan = Sequencer.emptyPlan();
+        // the song's own effects: given (only some parts are redone), or drawn now
+        if (vocab === undefined) vocab = songVocab(song, show, { seed, variety, fx, recent });
+        plan.vocab = vocab;
         const excluded = modelsOf(show, exclude);
         const cands = candidates(show, excluded);
         const all = song.sections;
@@ -1078,7 +1170,7 @@ const Ideas = (() => {
             const own = !alike || !!(pool && pool.length);
             const rows = partIdea(s, song, show, {
                 pool, seed: own ? Math.floor(rng() * 2 ** 31) : kindSeed.get(kind), scheme: (schemes && schemes[s.id]) || scheme, feel, intensity: louds && louds[s.id] != null ? louds[s.id] : intensity, exclude: excluded, mix,
-                energy: energies.get(s.id), style: own ? null : avg(kindStyle.get(kind)), matrixWords, phrased, mhParts, fx,
+                energy: energies.get(s.id), style: own ? null : avg(kindStyle.get(kind)), matrixWords, phrased, mhParts, fx, vocab,
             });
             plan.sections[s.id] = { rows, pool: pool || [] };
         }
@@ -1142,5 +1234,5 @@ const Ideas = (() => {
     // the kinds of prop the last ideas left out (nothing switched on for them), then forgets them
     const takeSkipped = () => { const s = [...skipped]; skipped = new Set(); return s; };
 
-    return { takeSkipped, rowIdea, movingHeadIdea, TRANSITIONS, applyTransition, transitionProps, wholeHouse, inUse, guessClass, CLASS_LABELS, sectionIdea, partIdea, planIdea, partEnergies, phrases, classify, candidates, mixEntries, FEELS, INTENSITIES, LEVELS };
+    return { takeSkipped, rowIdea, movingHeadIdea, TRANSITIONS, applyTransition, transitionProps, wholeHouse, inUse, songVocab, songDrive, VARIETY, guessClass, CLASS_LABELS, sectionIdea, partIdea, planIdea, partEnergies, phrases, classify, candidates, mixEntries, FEELS, INTENSITIES, LEVELS };
 })();

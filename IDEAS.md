@@ -169,6 +169,80 @@ under them if room remains.
 **Status:** 1 and 2 built; 3–6 open. (The pop-out preview from the same list was built
 2026-10-04.)
 
+## Every song looks alike (Statik, measured 2026-11-29; options 1-4 BUILT the same day, see Done)
+
+Statik (DJ for 20 years, new to xLights): analysis and words are excellent, but "your tool tends to make the shows
+look very similar, unless you highly modify the effects percentages"; John Breault's MCP makes very different shows
+each time (but analyses songs badly). **Measured, and he's right.** Default weights on his show, one Suggest each for
+Little Drummer Boy, A Christmas Storm, Mary Did You Know (ballad) and Wizards in Winter (rock):
+
+- Main effect per prop kind: arches, canes, peace stakes = Chase in all 4 songs; windows = Marquee in all 4; roof
+  Chase in 3; mega tree Butterfly in 3. Song pairs share the same main effect on 50-75% of prop kinds (the ballad
+  and the rock instrumental: 67%).
+- Chase is 27% of all steady rows; Solid color 12%.
+- Cause: the Default weights (the survey of his 44 sequences) are lopsided: roof Chase 62%, peace 77%, canes 57%,
+  arches Chase 49% + Wash 37%. Each song re-rolls the same odds, so the favourite wins most of the time. Inside a
+  song that consistency is right (pros keep one vocabulary per song); across songs it reads as "same show".
+
+What we could do (all inside our engine; the MCP adds nothing here we can't do better):
+
+1. **A vocabulary per song.** Before planning, each song draws its own 2-3 effects per prop kind from the allowed
+   ones, with the weights flattened (w^0.4 or so), then plans only from those. Song A: arches chase + wave; song B:
+   arches meteors + fan. Same coherence inside a song, different across songs. Seeded by the song hash, so a song
+   keeps its look until Another idea.
+2. **Song character picks the vocabulary**, not only per-part energy: slow / soft songs lean calm (wash, twinkle,
+   wave, meteors slow), driving ones busy (bars, strobe, shockwave, fan); bright vs dark spectrum, tempo for speeds.
+   We already have CALM / BUSY sets and the Feeling presets; Feeling "From the song" could set this per song.
+3. **A Variety setting** (Familiar / Mixed / Adventurous) = how flat the weights are; Familiar = today's behaviour,
+   for people who built a profile from their own sequences and want it to look like them.
+4. **Don't repeat the last songs:** remember the vocabulary of the last few songs made in this browser and lower
+   those effects' odds for the next one.
+
+Check after building: rerun the 4-song comparison (`same main effect` should drop well below 50%), keep the fit
+score and benchmark numbers, and make sure profiles still look like the owner's.
+
+## MCP and talking to xLights (explored 2026-11-29, not decided)
+
+Statik (Discord) asked whether SequenceStarter is linked to John Breault's xLights MCP server. **It isn't.** Two
+MCP servers exist:
+
+- **John Breault's `xlights-mcp-server`** (github.com/JohnBreault/xlights-mcp-server, MIT, Python, beta, ~33
+  stars). An AI chat client (Claude Desktop, Copilot CLI, Windsurf) calls its 17 tools: list shows / models /
+  controllers / sequences, `analyze_song` (librosa, optional madmom beats, Demucs stems, lyric transcription),
+  `create_sequence` (rule tables: prop type -> effects, section -> effects, Christmas / Halloween palettes),
+  `preview_plan`, `import_sequence` (a .xsq or vendor .zip remapped to your layout by name, keywords, type, pixel
+  count), and FPP tools (upload .fseq + audio, list / start / stop playlists). Works on files only, no running
+  xLights. Overlap with us: analysis and generation, where we already go further (per-part plans, the preview,
+  fit score, words / faces, profiles from your own sequences, Effects for props).
+- **xLights' own MCP server** (in xLights itself, `src-ui-wx/automation/xLightsMCPServer.cpp`): POST /mcp on the
+  xFade automation port of a *running* xLights. 16 tools: open / save / close / render a sequence, get models
+  and controllers, get / set / add / delete one effect, lights on / off, plus `xlights_command` for any of the
+  ~180 xlDo automation commands. The automation port and /mcp both send `access-control-allow-origin: *`.
+
+What we could do, best value first:
+
+1. **Send to xLights** (talk to the running xLights, not MCP itself): a button that POSTs to the automation
+   port on localhost: save the .xsq into the show folder, `openSequence`, `renderAll`, and optionally
+   `lightsOn` + play so the plan runs **on the real props**. No download / open / render steps. Needs: the
+   port number (Preferences > Output, xFade/automation), CORS is already open, and Chrome's local-network
+   permission prompt for a public https page calling http://localhost (test it; fall back to the
+   download). Could also read the layout from `getModels` instead of picking the folder.
+2. **Remap someone else's sequence onto your layout** (the idea behind `import_sequence`): we already import an
+   .xsq keeping effects exact, but only onto the props it names. Add a mapping step for vendor sequences: match by
+   name, our prop kinds (`classify`), type and pixel count, show the table, let the user fix rows; unmatched
+   props get ideas. Lets people start from a purchased sequence. Biggest new feature of the three.
+3. **FPP upload** after export: FPP's REST API (upload .fseq + audio, add to a playlist). Needs the .fseq, which
+   only xLights renders today, so it comes after 1 (xLights renders, then `uploadFPP`-style xlDo command, or
+   FPP directly). Same browser-to-local-network caveats.
+4. **SequenceStarter as an MCP server** (an AI client says "make me a sequence for this song" and our engine
+   answers): the engine is browser JS (WebGPU Demucs / Whisper, File System Access), so it would need a Node
+   build of analysis.js + ideas.js + sequence.js behind an MCP wrapper. Large, and it competes with the web app
+   rather than adding to it. Lowest priority.
+5. **Borrow small things:** madmom-style downbeats are a known weak spot of ours (no verified downbeat
+   reference); his rule tables are simpler than our Effects for props, nothing to take there.
+
+Answer to Statik for now: not linked; it's a separate project; the ideas above are on the list.
+
 ## Making the lights fit the music (review of 2026-10-03)
 
 I played a default *Suggest a plan* for Dusty Bibles (feeling and intensity from the song,
@@ -389,6 +463,19 @@ show); 7 the test hooks stay on purpose (harmless, used for testing); 8 not need
   or whether a prop suits the moment, so a high score is a good start, not a verdict.
 
 ## Done
+
+- **2026-11-29:** *Variety: each song its own effects* (Statik). `Ideas.songVocab` draws, per kind of prop, 2 steady
+  effects (3 on mega tree / matrix / spinners / snowflakes; one calm + one busy when both are allowed) and 2 hit
+  effects, from the allowed ones with weights^pow (Familiar 1 = off, Mixed 0.5, Adventurous 0.25), tilted by
+  `songDrive` (drum hits/s: kick+snare+hat, plus onsets; loudness is per-song relative and tempo doubles on ballads,
+  so neither works) and x0.6 per appearance in the last 5 songs' sets (localStorage `xlweb-recent-vocab`).
+  `inVocab` restricts rowFor / hitRow / rhythm / melody weights to the set (layer tools kept; falls back to all
+  when a profile's own prop column has nothing in the set), with the same drive tilt. plan.vocab is kept with the
+  plan; redoing only some parts keeps it; row 🎲 ignores it. Default Mixed, Familiar when a profile (about) is active.
+  Measured on Little Drummer Boy / A Christmas Storm / Mary Did You Know / Wizards in Winter, 5 rounds of 4 songs:
+  same main effect per prop kind between songs 67% -> 33% Mixed / 28% Adventurous; calm share of steady rows
+  ballad 66% vs rock 33% (Familiar: 42% vs 34%); fit score 75 -> 77.4; Familiar byte-identical to before (same seed).
+  Drive: Mary 0.23, Storm 0.57, LDB 0.69, Wizards 0.86.
 
 - **2026-11-29:** *Render style on group rows* (Mike - 5v/12v, Discord: switch between group Default and Per Model per
   effect). The row's *On a group* choice became *Render style* with xLights' names: Default (new, `row.buffer =
